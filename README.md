@@ -86,11 +86,47 @@ https://github.com/Sapnilb15/lance/tree/fix-issue-1808
 4. Add input validation: reject `start > end`, negative indices, or `end` beyond `len(dataset)`, with a descriptive error (per `AGENTS.md`'s "Validate inputs... reject invalid values with descriptive errors" standard).
 5. Add unit tests in `python/python/tests/test_dataset.py` covering: empty range, full-dataset range, out-of-bounds range, and a multi-fragment dataset (per `AGENTS.md`'s "Include multi-fragment scenarios for dataset operations").
 
-**Implement:** (Phase III — branch is ready at [`fix-issue-1808`](https://github.com/Sapnilb15/lance/tree/fix-issue-1808))
+## Phase III: Build
 
-**Review:** Before opening the PR, I'll self-review against `AGENTS.md` / `CONTRIBUTING.md`: run `cargo fmt --all` and `cargo clippy --all --tests --benches -- -D warnings` for any Rust changes, `uv run make lint` for Python changes, ensure the PR title follows Conventional Commits (`feat: ...`) since `.github/workflows/pr-title.yml` validates it via commitlint, and keep the change scoped — no drive-by refactors.
+**Status:** Phase III complete
 
-**Evaluate:** New unit tests covering the slice ranges listed in Plan step 5 above. Per `AGENTS.md`, "we do not merge code without tests," so this is a hard requirement, not optional. Will run `uv run make test` locally before opening the PR.
+### Implementation Notes
 
----
+**What I built:**
+- Added `LanceDataset.slice(start, end, columns=None)` to `python/python/lance/dataset.py` — a thin wrapper over `self.scanner(offset=start, limit=end - start, columns=columns).to_table()`, following the exact pattern already used by `head()`. No Rust changes were needed: the offset/limit pushdown already existed in the scanner.
+- Went with the `pa.Table`-returning design (matching `head()`'s precedent) since the maintainers hadn't responded to my design question after 8 days — as I said I would in my issue comment, I defaulted to the `take()`-equivalent behavior as a first draft.
+- Added input validation: `start < 0` and `end < start` both raise a descriptive `ValueError`, matching the error-message style used elsewhere in the file (e.g. `to_table(offset=...)`'s "Offset must be non-negative").
+- Added a runnable doctest example in the docstring (verified it actually executes correctly via `pytest --doctest-modules`, not just decorative).
+
+**Key commit:** [`6d086f295`](https://github.com/Sapnilb15/lance/commit/6d086f295) — `feat(python): add LanceDataset.slice() method`
+
+### Code Changes
+
+**Branch:** [`fix-issue-1808`](https://github.com/Sapnilb15/lance/tree/fix-issue-1808)
+**Files modified:**
+- `python/python/lance/dataset.py` — new `slice()` method
+- `python/python/tests/test_dataset.py` — new `test_slice` test function
+
+### Testing Strategy
+
+Added `test_slice` (parametrized over `data_storage_version=["legacy", "stable"]`, modeled on the existing `test_limit_offset` test), covering:
+- Equivalence to `take(list(range(start, end)))`
+- A range within a single fragment, a range spanning multiple fragments, and a range skipping entire fragments (using `max_rows_per_file=10` to force multiple fragments, per `AGENTS.md`'s multi-fragment testing standard)
+- Full-dataset range and an empty range (`start == end`)
+- A range extending past the end of the dataset, and one entirely past the end
+- Column projection (`columns=["a"]`)
+- Both invalid-input error paths (`start < 0`, `end < start`)
+
+Ran and passed:
+- `uv run pytest python/tests/test_dataset.py -k test_slice` — 2/2 passed (both storage versions)
+- `uv run pytest --doctest-modules python/lance/dataset.py -k slice` — 1/1 passed
+- Full `uv run pytest python/tests/test_dataset.py` — **199 passed, 6 skipped** (skips are pre-existing, unrelated deprecation notices), confirming no regressions
+- `ruff format --check` and `ruff check` — clean on both touched files
+- `pyright` — the 194 errors it reports are all pre-existing issues elsewhere in `test_dataset.py` (unrelated `LanceField.metadata`/`transaction_properties` typing gaps, lines 5300+), none touching the new code
+
+### Challenges Faced
+- **Git push started 403'ing partway through the session** — turned out Windows Credential Manager had a stale cached GitHub token under my old username (before a GitHub account rename), which GCM kept reusing instead of prompting a fresh login. Fixed by clearing the cached credential (`cmdkey /delete:LegacyGeneric:target=git:https://github.com`) and re-authenticating.
+- **Doctest examples are real, executable tests** (`pytest --doctest-modules`), not decoration — my first draft used a relative disk path (`lance.write_dataset(tbl, "example")`), which would've polluted the repo directory and failed on rerun. Fixed by switching to the `memory://` URI convention already used by other doctests in the file, then actually ran the doctest to confirm the printed `pyarrow.Table` repr matched exactly.
+- **Deferred rebasing onto `upstream/main`** (67 commits behind) to avoid a second ~27-minute full Rust rebuild mid-implementation — planned to do it once, right before opening the PR in Phase IV, when it matters most.
+
 
