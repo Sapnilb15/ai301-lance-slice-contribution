@@ -129,4 +129,21 @@ Ran and passed:
 - **Doctest examples are real, executable tests** (`pytest --doctest-modules`), not decoration — my first draft used a relative disk path (`lance.write_dataset(tbl, "example")`), which would've polluted the repo directory and failed on rerun. Fixed by switching to the `memory://` URI convention already used by other doctests in the file, then actually ran the doctest to confirm the printed `pyarrow.Table` repr matched exactly.
 - **Deferred rebasing onto `upstream/main`** (67 commits behind) to avoid a second ~27-minute full Rust rebuild mid-implementation — planned to do it once, right before opening the PR in Phase IV, when it matters most.
 
+Phase IV section:
 
+
+## Phase IV: Submit & Iterate
+
+**Status:** Awaiting review
+
+**PR Link:** https://github.com/lance-format/lance/pull/8059
+
+**PR Description:**
+Adds a `LanceDataset.slice(start, end, columns=None)` method, equivalent to `dataset.take(list(range(start, end)))`, implemented as a thin wrapper over the existing `scanner(offset=start, limit=end-start)` pushdown (mirroring `head()`'s pattern) rather than materializing an explicit index list. No Rust changes were required. Closes #1808.
+
+Design note carried into the PR: the issue thread raised an open question (should `slice()` return `Self` vs. a `Table`?) that went unanswered for over a week, so I implemented the `Table`-returning version as a first draft and flagged it explicitly for reviewer input.
+
+**Maintainer Feedback:**
+- None yet — PR just opened. Plan: leave an intro comment tagging @westonpace and @wjones127 (the two who discussed the issue originally) requesting review, then follow up after 5–7 business days if there's no response, per the course guidance.
+
+**Next steps:** Respond to review feedback promptly (within 24 hours where possible), iterate on requested changes, and update this section after each round of feedback.
